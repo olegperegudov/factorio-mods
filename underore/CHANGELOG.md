@@ -21,7 +21,8 @@ First playable iteration. Built end-to-end in one session as a Factorio modding 
 - Image-gen pipeline via RouterAI + nano-banana-2 (gemini-3.1-flash-image-preview).
 - Background flood-fill alpha cleanup (corners → transparent, content preserved).
 - Circular clip + dithered halo around pixel-art content (dots dense at edge, sparse outward).
-- Halo color: edge dots sampled from pixel-art stone tones, outer dots transition to dirt-3 brown `(110, 80, 55)`. Sharper transition (`t = d_norm^(1/2.5)`) so most dots are dirt-colored — only a thin band at the cave edge looks like stone.
+- Halo color: edge dots sampled from pixel-art stone tones, outer dots transition to dirt brown `(110, 74, 40)` (sampled from in-game dirt-5 screenshot). Sharper transition (`t = d_norm^(1/2.5)`) so most dots are dirt-colored — only a thin band at the cave edge looks like stone.
+- Sprite canvas padded 1024 → 1280 before halo step, then NEAREST resize to 320×320; entity `picture` is 320×320 with `scale = 0.5` (renders 5×5 tiles on screen). Collision and selection boxes stay 3×3. The extra ring around the collision area is the halo space — without it halo dots got clipped to a square boundary (visible as straight horizontal/vertical edges on light terrain like snow).
 
 ### Known issues / scope cuts
 - All caves are visually identical (same map_gen seed) — no random shape yet.

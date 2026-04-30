@@ -27,9 +27,11 @@ local function make_pad(name, sprite_192, minable_result)
         selection_box  = { { -1.5, -1.5 }, { 1.5, 1.5 } },  -- 3×3 в game-tiles
         picture = {
             filename = sprite_192,
-            width    = 192,
-            height   = 192,
-            scale    = 0.5,                      -- HD: 192 sprite-px / 64 tile-px-HD = 3 game-tiles
+            width    = 320,
+            height   = 320,
+            scale    = 0.5,                      -- HD: 320 sprite-px / 64 tile-px-HD = 5 game-tiles render
+                                                 -- (collision/selection остаются 3×3, sprite шире на 1 tile с каждой
+                                                 -- стороны — хватает чтобы halo не упирался в границы canvas)
         },
         max_health = 100,
         minable    = minable_result and { mining_time = 0.5, result = minable_result } or nil,

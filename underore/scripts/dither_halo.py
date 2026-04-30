@@ -34,7 +34,7 @@ def _sample_edge_color(arr: np.ndarray, dist: np.ndarray, r_inner: float, ring_t
 
 def dither_halo(input_path: str, output_path: str,
                 r_inner_frac: float = 0.42, r_outer_frac: float = 0.58,
-                dirt_color: tuple = (110, 80, 55),
+                dirt_color: tuple = (110, 74, 40),
                 sharpness: float = 2.5,
                 seed: int = 42) -> None:
     """Colored dithered halo: cave-color (sampled от edge'а pixel-art content'а)

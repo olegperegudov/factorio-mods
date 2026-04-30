@@ -29,6 +29,8 @@ rsync -a --delete --delete-excluded \
     --exclude='*-halo-*' \
     --exclude='*-dither-*' \
     --exclude='*-shadow-*' \
+    --exclude='*-padded.*' \
+    --exclude='*-320.*' \
     --exclude='oleg-source*' \
     --exclude='cave-entrance-ref.*' \
     --exclude='cave-entrance-128.png' \
