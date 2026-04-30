@@ -1,0 +1,32 @@
+# Intermediate artefacts из image pipeline. Финальные cave-entrance.png и
+# cave-entrance-192.png + cave-exit-192.png остаются — они нужны игре.
+# Промежуточные шаги (raw / clean / pre / halo / dither / shadow) генерируются
+# из *-clean.png через scripts/, в репе не нужны.
+**/graphics/**/*-raw.*
+**/graphics/**/*-clean.*
+**/graphics/**/*-pre.*
+**/graphics/**/*-halo-*
+**/graphics/**/*-dither-*
+**/graphics/**/*-shadow-*
+**/graphics/**/*-128.*
+**/graphics/**/*-ref.*
+**/graphics/**/oleg-source*
+
+# Старые tile-эксперименты (вышли из архитектуры)
+**/graphics/tiles/
+
+# Local secrets — никогда не должны попадать в репо
+*.env
+*.key
+*.token
+*secret*
+
+# Python caches от сторонних tools
+__pycache__/
+*.pyc
+
+# OS / IDE мусор
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,9 @@
+{
+    "name": "underore",
+    "version": "0.1.0",
+    "title": "Underore",
+    "author": "olegperegudov",
+    "factorio_version": "2.0",
+    "description": "Pocket caves: place a Cave Entrance to enter a small underground room. Step on the lit corner tile to leave.",
+    "dependencies": ["base >= 2.0"]
+}
