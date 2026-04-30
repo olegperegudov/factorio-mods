@@ -1,7 +1,7 @@
-# Intermediate artefacts из image pipeline. Финальные cave-entrance.png и
-# cave-entrance-192.png + cave-exit-192.png остаются — они нужны игре.
-# Промежуточные шаги (raw / clean / pre / halo / dither / shadow) генерируются
-# из *-clean.png через scripts/, в репе не нужны.
+# Intermediate artefacts из image pipeline. В репе живут только финальные
+# спрайты, которые игра реально читает: cave-{entrance,exit}-cliff.png +
+# cave-{entrance,exit}.png (64×64 inventory icons). Всё остальное генерится
+# из desktop'ных исходников через build_cliff_assets.py.
 **/graphics/**/*-raw.*
 **/graphics/**/*-clean.*
 **/graphics/**/*-pre.*
@@ -9,10 +9,20 @@
 **/graphics/**/*-dither-*
 **/graphics/**/*-shadow-*
 **/graphics/**/*-padded.*
+**/graphics/**/*-edge-*
+**/graphics/**/*-round-*
+**/graphics/**/*-1024.*
+**/graphics/**/*-1280.*
 **/graphics/**/*-320.*
+**/graphics/**/*-192.*
 **/graphics/**/*-128.*
 **/graphics/**/*-ref.*
+**/graphics/**/*-MORNING.*
+**/graphics/**/*-no-gap.*
+**/graphics/**/*-v4-*
+**/graphics/**/preview-*
 **/graphics/**/oleg-source*
+**/graphics/**/_archive/
 
 # Старые tile-эксперименты (вышли из архитектуры)
 **/graphics/tiles/

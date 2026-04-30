@@ -1,36 +1,53 @@
--- control.lua — runtime-логика мода underore.
+-- control.lua — runtime для underore v0.2.x (cliff-style entrance).
 --
 -- Сценарии:
---   A. on_built_entity → cave-entrance поставлен → создаём pocket-surface,
---      кладём пол, регистрируем связку, спавним entity 'cave-exit'
---      внутри пещеры как single-sprite-маркер выхода.
+--   A. on_built_entity → 'cave-entrance' поставлен → создаём pocket-surface,
+--      кладём пол 32×32, регистрируем entrance↔cave binding, спавним
+--      'cave-exit' внутри пещеры в северной части.
 --   B. on_player_changed_position →
---      - Внутри пещеры: ищем entity 'cave-exit' рядом → telepoint обратно.
---      - На обычной surface: ищем entity 'cave-entrance' → telepoint в пещеру.
+--      - На обычной surface: ищем 'cave-entrance' к северу от игрока,
+--        проверяем что игрок в doorway-band'е (3-tile-wide, 1 tile южнее
+--        южной кромки cliff'а). Match → teleport в пещеру.
+--      - Внутри пещеры: то же, но ищем 'cave-exit' и telepoint'им наружу.
 --
 -- Storage:
---   storage.caves[entry_unit_number] = {cave_surface_idx, return_pos, return_surface_idx}
---   storage.exits[cave_surface_idx]  = {return_pos, return_surface_idx}
+--   storage.caves[entry_unit_number] = { cave_surface, return_position, return_surface }
+--   storage.exits[cave_surface_idx]  = { return_position, return_surface }
 --   storage.next_id — монотонный счётчик для уникальных имён surface'ов.
 
-local CAVE_PREFIX = "underore-cave-"
-local FLOOR_HALF  = 8                       -- floor 16×16 от (-8,-8) до (7,7)
-local FLOOR_TILE  = "dirt-3"                -- vanilla коричневая земля; не concrete (грязь, не цемент)
-local WALL_TILE   = "out-of-map"            -- невидимая граница пещеры
+local CAVE_PREFIX  = "underore-cave-"
+local FLOOR_HALF   = 16                          -- floor 32×32 от (-16,-16) до (15,15)
+local FLOOR_TILE   = "dirt-3"                    -- vanilla коричневая земля
+local WALL_TILE    = "out-of-map"                -- невидимая граница пещеры
 
--- Позиция entity-выхода внутри пещеры. Спавн игрока в (0, 0), exit в (3, 0)
--- — три тайла к востоку. Достаточно далеко чтобы не словить мгновенный
--- exit-trigger при появлении на surface.
-local EXIT_POS = { 3, 0 }
+-- Cliff entity — 13×5, центр в position, южная кромка = position.y + 2.5.
+local COLL_HALF_W  = 6.5
+local COLL_HALF_H  = 2.5
 
--- Радиус для find_entities_filtered. 3×3 entity (полу-размер 1.5) +
--- player half ~0.4 + запас.
-local DETECT_RADIUS = 2.0
+-- Doorway: 3-tile-wide band, центрирован под cliff'ом, начинается сразу
+-- ЮЖНЕЕ южной кромки. Игрок попадает в band при подходе с юга — telepoint.
+-- DOORWAY_HALF_W = 1.5 → ширина 3 tile.
+-- DOORWAY_DEPTH = 1.0 → глубина band'а на 1 tile к югу от cliff edge.
+local DOORWAY_HALF_W = 1.5
+local DOORWAY_DEPTH  = 1.0
 
--- Куда возвращать игрока при выходе — N тайлов к югу от центра entity-входа,
--- чтобы оказаться ВНЕ DETECT_RADIUS и не словить мгновенный re-trigger
--- (loop "вышел → попал на entity → опять вошёл").
-local RETURN_OFFSET_Y = 2.5
+-- Расположение exit'а внутри пещеры: cliff в северной части, doorway смотрит
+-- на юг (как и положено). Игрок спавнится южнее cliff'а и сбоку от doorway,
+-- идёт на север, упирается в doorway exit-cliff'а — telepoint наружу.
+local CAVE_EXIT_POS  = { 0, -8 }                 -- центр exit cliff entity
+
+-- Спавн-смещение от центра cliff'а (используется и для входа в пещеру, и для
+-- возврата наружу). Близко (1 tile южнее doorway-band'а), но со сдвигом на
+-- запад: если игрок бежал на север в момент телепорта, после спавна он
+-- продолжит бежать → упрётся в левый край самой скалы (cliff body, x ∈
+-- [-6.5, -1.5] — твёрдая стена), а не зацепит doorway-band x ∈ [-1.5, +1.5].
+-- |X| = 3 > DOORWAY_HALF_W = 1.5 → анти-луп гарантирован геометрически.
+local SPAWN_OFFSET_X = -3.0
+local SPAWN_OFFSET_Y = COLL_HALF_H + DOORWAY_DEPTH + 1.0  -- = 4.5
+
+local CAVE_SPAWN_POS = { CAVE_EXIT_POS[1] + SPAWN_OFFSET_X,
+                         CAVE_EXIT_POS[2] + SPAWN_OFFSET_Y }
+
 
 local function init_storage()
     storage.caves   = storage.caves or {}
@@ -41,24 +58,23 @@ end
 script.on_init(init_storage)
 script.on_configuration_changed(init_storage)
 
+
 local function build_cave_surface()
     storage.next_id = storage.next_id + 1
     local id = storage.next_id
 
-    -- Map gen на новом surface: chunks помечаются для генерации
-    -- асинхронно. Принудительно прогоняем chunk gen до конца ДО set_tiles
-    -- (иначе биом догонит и перетрёт наши тайлы).
+    -- Map gen на новом surface. Принудительно прогоняем chunk gen ДО
+    -- set_tiles, иначе биом догонит и перетрёт пол.
     local surface = game.create_surface(CAVE_PREFIX .. id, {
         width  = (FLOOR_HALF + 1) * 2,
         height = (FLOOR_HALF + 1) * 2,
     })
     surface.daytime = 0
     surface.freeze_daytime = true
-    surface.request_to_generate_chunks({ 0, 0 }, 2)
+    surface.request_to_generate_chunks({ 0, 0 }, math.ceil(FLOOR_HALF / 32) + 1)
     surface.force_generate_chunk_requests()
 
-    -- Простая разметка: floor внутри bbox, кольцо стен по периметру.
-    -- Без exit-tiles — выход теперь entity-маркер, спавним ниже.
+    -- Floor + кольцо стен по периметру.
     local tiles = {}
     for x = -FLOOR_HALF - 1, FLOOR_HALF do
         for y = -FLOOR_HALF - 1, FLOOR_HALF do
@@ -73,7 +89,6 @@ local function build_cave_surface()
     surface.set_tiles(tiles)
 
     -- Чистим decoratives и entities, которые map gen накидал ДО force_generate.
-    -- Тайлы set_tiles перебил, но decoratives и entities — отдельный слой.
     local clear_area = {
         { -FLOOR_HALF - 1, -FLOOR_HALF - 1 },
         {  FLOOR_HALF + 1,  FLOOR_HALF + 1 },
@@ -85,33 +100,68 @@ local function build_cave_surface()
         end
     end
 
-    -- Выход — единый sprite 3×3 на полу. raise_built=false: не триггерит
-    -- on_built_entity, чтобы не зациклить обработчик.
+    -- Exit-cliff в северной части пещеры. raise_built=false: не триггерит
+    -- on_built_entity (избегаем рекурсивного создания пещеры внутри пещеры).
     local exit_ent = surface.create_entity{
-        name     = "cave-exit",
-        position = EXIT_POS,
-        force    = "neutral",
+        name        = "cave-exit",
+        position    = CAVE_EXIT_POS,
+        force       = "neutral",
         raise_built = false,
     }
     log("[underore] cave=" .. surface.name .. " exit-entity@(" ..
-        EXIT_POS[1] .. "," .. EXIT_POS[2] .. ")=" ..
+        CAVE_EXIT_POS[1] .. "," .. CAVE_EXIT_POS[2] .. ")=" ..
         (exit_ent and exit_ent.valid and "ok" or "FAILED"))
     return surface
 end
+
+
+-- Ищем cliff'ы (entrance или exit) к северу от игрока, проверяем что
+-- игрок в doorway-band'е южнее cliff edge.
+--
+-- Аргументы:
+--   surface — на чём искать.
+--   pos     — позиция игрока.
+--   name    — имя entity ("cave-entrance" или "cave-exit").
+--
+-- Возвращает entity если match, иначе nil.
+local function find_doorway_cliff(surface, pos, name)
+    -- Bounding box поиска: точно над игроком в радиусе DOORWAY_HALF_W по X
+    -- и от ~0 до COLL_HALF_H + DOORWAY_DEPTH + small по Y (на сколько cliff
+    -- может быть к северу). Cliff center.y = pos.y - DOORWAY_DEPTH - COLL_HALF_H,
+    -- т.е. ~3.5 севернее игрока. Пробежим ±1 tile запас.
+    local search_area = {
+        { pos.x - DOORWAY_HALF_W - 0.5, pos.y - COLL_HALF_H - DOORWAY_DEPTH - COLL_HALF_H - 0.5 },
+        { pos.x + DOORWAY_HALF_W + 0.5, pos.y - COLL_HALF_H + 0.5 },
+    }
+    local hits = surface.find_entities_filtered{ name = name, area = search_area }
+    for _, ent in pairs(hits) do
+        local dx = pos.x - ent.position.x
+        local dy = pos.y - ent.position.y
+        local in_doorway_x = math.abs(dx) <= DOORWAY_HALF_W
+        local in_doorway_y = dy >= COLL_HALF_H and dy <= COLL_HALF_H + DOORWAY_DEPTH
+        if in_doorway_x and in_doorway_y then
+            return ent
+        end
+    end
+    return nil
+end
+
 
 script.on_event(defines.events.on_built_entity, function(event)
     local entity = event.entity
     if not (entity and entity.valid and entity.name == "cave-entrance") then
         return
     end
-    -- Меняем force на neutral сразу: иначе entity принадлежит player и
-    -- биттеры её атакуют как обычное здание игрока. Neutral structures
-    -- они игнорируют. Destructible остаётся (можно взорвать вручную).
+    -- Force = neutral: bitters игнорируют как природный объект, не атакуют
+    -- как player-building. (player-mineable остаётся.)
     entity.force = "neutral"
+
     local cave = build_cave_surface()
+    -- return_position: игрок при выходе появляется южнее cliff'а и западнее
+    -- doorway centerline. См. SPAWN_OFFSET_* выше — анти-луп через сдвиг по X.
     local return_pos = {
-        x = entity.position.x,
-        y = entity.position.y + RETURN_OFFSET_Y,
+        x = entity.position.x + SPAWN_OFFSET_X,
+        y = entity.position.y + SPAWN_OFFSET_Y,
     }
     storage.caves[entity.unit_number] = {
         cave_surface    = cave.index,
@@ -124,6 +174,7 @@ script.on_event(defines.events.on_built_entity, function(event)
     }
 end)
 
+
 script.on_event(defines.events.on_player_changed_position, function(event)
     local player = game.get_player(event.player_index)
     if not (player and player.valid) then return end
@@ -131,15 +182,11 @@ script.on_event(defines.events.on_player_changed_position, function(event)
     local surface = player.surface
     local pos     = player.position
 
-    -- Внутри пещеры: ищем entity 'cave-exit' рядом.
+    -- Внутри пещеры? — ищем exit-cliff.
     local exit_link = storage.exits[surface.index]
     if exit_link then
-        local hits = surface.find_entities_filtered{
-            name     = "cave-exit",
-            position = pos,
-            radius   = DETECT_RADIUS,
-        }
-        if hits[1] then
+        local exit_ent = find_doorway_cliff(surface, pos, "cave-exit")
+        if exit_ent then
             local back = game.surfaces[exit_link.return_surface]
             if back and back.valid then
                 player.teleport(exit_link.return_position, back)
@@ -149,19 +196,14 @@ script.on_event(defines.events.on_player_changed_position, function(event)
         return
     end
 
-    -- На обычной surface: ищем entity 'cave-entrance'.
-    local hits = surface.find_entities_filtered{
-        name     = "cave-entrance",
-        position = pos,
-        radius   = DETECT_RADIUS,
-    }
-    local entry = hits[1]
+    -- Снаружи: ищем entrance-cliff и его cave.
+    local entry = find_doorway_cliff(surface, pos, "cave-entrance")
     if entry and entry.unit_number then
         local link = storage.caves[entry.unit_number]
         if link then
             local cave = game.surfaces[link.cave_surface]
             if cave and cave.valid then
-                player.teleport({ 0, 0 }, cave)
+                player.teleport(CAVE_SPAWN_POS, cave)
                 player.print("[underore] entered cave " .. cave.name)
             end
         end

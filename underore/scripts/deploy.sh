@@ -18,8 +18,10 @@ DST="/mnt/c/Users/olegp/AppData/Roaming/Factorio/mods/${MOD_NAME}_${VERSION}"
 # Кладём только то, что игра реально читает. Скрипты/raw-картинки/служебка
 # остаются в репе, в Factorio mods folder не уезжают.
 mkdir -p "$DST"
-# Кладём всю graphics/ кроме *-raw / *-cropped / oleg-source* (это исходники
-# для генерации, игре не нужны и весят много). Logic / locale — целиком.
+# Кладём всё что игра реально читает. data.lua сейчас (v0.2.x) ссылается
+# только на cave-{entrance,exit}-cliff.png + 64×64 inventory icon
+# cave-entrance.png — всё остальное в graphics/ это либо pipeline-промежутки,
+# либо leftover'ы из v0.1.x.
 rsync -a --delete --delete-excluded \
     --exclude='scripts/' \
     --exclude='.git/' \
@@ -30,10 +32,22 @@ rsync -a --delete --delete-excluded \
     --exclude='*-dither-*' \
     --exclude='*-shadow-*' \
     --exclude='*-padded.*' \
+    --exclude='*-edge-*' \
+    --exclude='*-round-*' \
+    --exclude='*-1024.*' \
+    --exclude='*-1280.*' \
     --exclude='*-320.*' \
+    --exclude='*-EDGE-320.*' \
+    --exclude='*-ROUND-320.*' \
+    --exclude='*-MORNING.*' \
+    --exclude='*-no-gap.*' \
+    --exclude='*-v4-*' \
+    --exclude='preview-*' \
+    --exclude='*-192.png' \
+    --exclude='*-128.png' \
     --exclude='oleg-source*' \
     --exclude='cave-entrance-ref.*' \
-    --exclude='cave-entrance-128.png' \
+    --exclude='_archive/' \
     --exclude='graphics/tiles/' \
     "$SRC/" "$DST/"
 
