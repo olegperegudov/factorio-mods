@@ -8,6 +8,8 @@
 **/graphics/**/*-halo-*
 **/graphics/**/*-dither-*
 **/graphics/**/*-shadow-*
+**/graphics/**/*-padded.*
+**/graphics/**/*-320.*
 **/graphics/**/*-128.*
 **/graphics/**/*-ref.*
 **/graphics/**/oleg-source*
